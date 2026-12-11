@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# wsdl FILE... — offer files for download in the websh browser tab.
+set -u
+
+if [ $# -eq 0 ]; then
+  echo "usage: wsdl FILE..." >&2
+  exit 2
+fi
+if [ -z "${WEBSH:-}" ]; then
+  echo "wsdl: not running inside websh" >&2
+  exit 1
+fi
+
+status=0
+for f in "$@"; do
+  if [ ! -f "$f" ] || [ ! -r "$f" ]; then
+    echo "wsdl: $f: not a readable regular file" >&2
+    status=1
+    continue
+  fi
+  abs=$(realpath -- "$f")
+  # base64 keeps odd file names (spaces, ';', control chars) intact inside the escape sequence.
+  printf '\033]7337;download=%s\007' "$(printf '%s' "$abs" | base64 | tr -d '\n')" > /dev/tty
+done
+exit $status
