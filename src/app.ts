@@ -34,6 +34,8 @@ interface Tab {
 interface Command {
   id: string;
   label: string;
+  /** Palette section this command is listed under. */
+  group: string;
   keys?: string[];
   hidden?: boolean;
   run: () => void | Promise<void>;
@@ -777,17 +779,26 @@ export class App implements PaneHost {
   // =========================================================================
 
   private registerCommands(): void {
+    // Commands are listed in the palette under the section they are registered in,
+    // in registration order.
+    let group = '';
+    const section = (name: string): void => { group = name; };
     const add = (id: string, label: string, keys: string[], run: () => void | Promise<void>, hidden = false): void => {
-      const cmd: Command = { id, label, keys, run, hidden };
+      const cmd: Command = { id, label, group, keys, run, hidden };
       this.commands.push(cmd);
       for (const k of keys) this.keymap.set(k, cmd);
     };
     const pane = (): TerminalPane | null => this.activePane();
 
+    section('General');
     add('app.palette', 'Show All Commands', ['Ctrl+Shift+KeyP', 'F1'], () => this.openPalette());
     add('app.settings', 'Open Settings', ['Ctrl+Comma'], () => openSettings());
-    add('view.theme', 'Change Color Theme…', ['Alt+Shift+KeyM'], () => this.pickTheme());
+    add('app.notifications', 'Toggle Desktop Notifications', [], () => {
+      settings.update({ notifications: !settings.value.notifications });
+      toast(`Desktop notifications ${settings.value.notifications ? 'on' : 'off'}`, { timeout: 2500 });
+    });
 
+    section('Tabs');
     add('tab.new', 'New Tab', ['Alt+Shift+KeyT'], () => { this.newTab({ cwdFrom: pane()?.sessionId }); });
     add('tab.close', 'Close Tab', [], () => { if (this.current) this.closeTab(this.current); });
     add('tab.next', 'Next Tab', ['Alt+Shift+BracketRight'], () => this.cycleTab(1));
@@ -803,6 +814,7 @@ export class App implements PaneHost {
       }, true);
     }
 
+    section('Panes');
     add('pane.splitRight', 'Split Pane Right', ['Alt+Shift+KeyD'], () => this.split('row'));
     add('pane.splitDown', 'Split Pane Down', ['Alt+Shift+KeyE'], () => this.split('col'));
     add('pane.close', 'Close Pane (ends its shell)', ['Alt+Shift+KeyW'], () => { const p = pane(); if (p) this.closePane(p, true); });
@@ -813,6 +825,7 @@ export class App implements PaneHost {
     add('pane.up', 'Focus Pane Above', ['Alt+Shift+ArrowUp'], () => this.focusDir('up'));
     add('pane.down', 'Focus Pane Below', ['Alt+Shift+ArrowDown'], () => this.focusDir('down'));
 
+    section('Terminal');
     add('term.copy', 'Copy Selection', ['Ctrl+Shift+KeyC'], () => { pane()?.copySelection(); });
     add('term.paste', 'Paste', ['Ctrl+Shift+KeyV'], async () => {
       try {
@@ -833,6 +846,8 @@ export class App implements PaneHost {
     add('term.scrollTop', 'Scroll to Top', ['Ctrl+Shift+Home'], () => pane()?.term.scrollToTop());
     add('term.scrollBottom', 'Scroll to Bottom', ['Ctrl+Shift+End'], () => pane()?.term.scrollToBottom());
 
+    section('Appearance');
+    add('view.theme', 'Change Color Theme…', ['Alt+Shift+KeyM'], () => this.pickTheme());
     add('view.fontUp', 'Increase Font Size', ['Ctrl+Equal', 'Ctrl+Shift+Equal', 'Ctrl+NumpadAdd'], () =>
       settings.update({ fontSize: settings.value.fontSize + 1 }));
     add('view.fontDown', 'Decrease Font Size', ['Ctrl+Minus', 'Ctrl+NumpadSubtract'], () =>
@@ -849,6 +864,7 @@ export class App implements PaneHost {
       settings.update({ renderer: settings.value.renderer === 'webgl' ? 'dom' : 'webgl' });
     });
 
+    section('Sessions & Files');
     add('session.attach', 'Attach to Running Session…', ['Alt+Shift+KeyA'], () => this.attachSession());
     add('file.upload', 'Upload Files to Current Directory…', ['Alt+Shift+KeyU'], () => this.fileInput.click());
     add('file.download', 'Download File…', [], async () => {
@@ -857,17 +873,13 @@ export class App implements PaneHost {
       });
       if (path?.trim()) await this.download(pane(), path.trim());
     });
-    add('app.notifications', 'Toggle Desktop Notifications', [], () => {
-      settings.update({ notifications: !settings.value.notifications });
-      toast(`Desktop notifications ${settings.value.notifications ? 'on' : 'off'}`, { timeout: 2500 });
-    });
   }
 
   private async openPalette(): Promise<void> {
     const cmd = await quickPick(
       this.commands
         .filter((c) => !c.hidden)
-        .map((c) => ({ label: c.label, keys: c.keys?.[0] ? prettyKey(c.keys[0]) : undefined, value: c })),
+        .map((c) => ({ label: c.label, group: c.group, keys: c.keys?.[0] ? prettyKey(c.keys[0]) : undefined, value: c })),
       { placeholder: 'Type a command' },
     );
     if (cmd) await cmd.run();
