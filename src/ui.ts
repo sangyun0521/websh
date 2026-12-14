@@ -109,6 +109,8 @@ export interface PickItem<T> {
   label: string;
   detail?: string;
   keys?: string;
+  /** Section heading. Items sharing a group must be adjacent; shown as headers until the user types. */
+  group?: string;
   value: T;
 }
 
@@ -159,33 +161,54 @@ export function quickPick<T>(
           list.replaceChildren(h('div', { className: 'palette-empty', textContent: 'No matches' }));
           return;
         }
-        list.replaceChildren(
-          ...filtered.map((item, i) => {
-            const row = h(
-              'div',
-              { className: `palette-item${i === selected ? ' selected' : ''}`, role: 'option' },
-              h('span', { className: 'label', textContent: item.label }),
-            );
-            if (item.detail) row.append(h('span', { className: 'detail', textContent: item.detail }));
-            if (item.keys) row.append(h('kbd', { textContent: item.keys }));
-            row.onmousedown = (e) => e.preventDefault();
-            row.onclick = () => choose(item);
-            row.onmousemove = () => {
-              if (selected !== i) {
-                selected = i;
-                render();
-              }
-            };
-            return row;
-          }),
-        );
-        list.children[selected]?.scrollIntoView({ block: 'nearest' });
+        // Unfiltered: section headers. Filtered: results are ranked across groups, so each
+        // row carries its group as a tag instead.
+        const sectioned = filtered === items && items.some((item) => item.group);
+        const children: HTMLElement[] = [];
+        const rows: HTMLElement[] = [];
+        let section: HTMLElement | null = null;
+        let lastGroup: string | undefined;
+        filtered.forEach((item, i) => {
+          if (sectioned && (i === 0 || item.group !== lastGroup)) {
+            lastGroup = item.group;
+            section = h('div', { className: 'palette-section', role: 'group', ariaLabel: item.group ?? 'Other' });
+            section.append(h('div', { className: 'palette-group', textContent: item.group ?? 'Other', ariaHidden: 'true' }));
+            children.push(section);
+          }
+          const row = h(
+            'div',
+            { className: `palette-item${i === selected ? ' selected' : ''}`, role: 'option', ariaSelected: String(i === selected) },
+            h('span', { className: 'label', textContent: item.label }),
+          );
+          if (item.detail) row.append(h('span', { className: 'detail', textContent: item.detail }));
+          if (item.group && !sectioned) row.append(h('span', { className: 'group-tag', textContent: item.group }));
+          if (item.keys) row.append(h('kbd', { textContent: item.keys }));
+          row.onmousedown = (e) => e.preventDefault();
+          row.onclick = () => choose(item);
+          row.onmousemove = () => {
+            if (selected !== i) {
+              selected = i;
+              render();
+            }
+          };
+          rows.push(row);
+          if (section) section.append(row);
+          else children.push(row);
+        });
+        list.replaceChildren(...children);
+        rows[selected]?.scrollIntoView({ block: 'nearest' });
         if (filtered[selected]) opts.onHighlight?.(filtered[selected].value);
       };
       input.oninput = () => {
         const q = input.value.trim();
         filtered = items
-          .map((item) => ({ item, s: score(q, `${item.label} ${item.detail ?? ''}`) }))
+          .map((item) => ({
+            item,
+            // A group name only matches as a plain substring ("pane" lists the Panes section),
+            // and ranks below hits in the label itself.
+            s: score(q, `${item.label} ${item.detail ?? ''}`) ??
+              (item.group?.toLowerCase().includes(q.toLowerCase()) ? 0 : null),
+          }))
           .filter((x): x is { item: PickItem<T>; s: number } => x.s !== null)
           .sort((a, b) => b.s - a.s)
           .map((x) => x.item);

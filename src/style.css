@@ -440,6 +440,28 @@ button {
 .palette-list {
   overflow-y: auto;
   padding: 4px 0;
+  /* Keep the keyboard-selected row clear of the sticky section header. */
+  scroll-padding-top: 30px;
+}
+/* No gap above the first sticky header for rows to show through while scrolling. */
+.palette-list:has(.palette-section) {
+  padding-top: 0;
+}
+.palette-section + .palette-section {
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+}
+.palette-group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 8px 14px 4px;
+  background: var(--chrome);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 .palette-item {
   display: flex;
@@ -467,8 +489,17 @@ button {
   color: var(--muted);
   font-size: 12px;
 }
+.palette-item .group-tag {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
 .palette-item kbd {
   margin-left: auto;
+}
+.palette-item .group-tag + kbd {
+  margin-left: 0;
 }
 .palette-empty {
   padding: 14px;
