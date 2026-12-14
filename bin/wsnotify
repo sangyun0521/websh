@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# wsnotify [TITLE] MESSAGE — pop a notification in websh (and on the desktop if enabled).
+# Example: make && wsnotify "build" "done" || wsnotify "build" "FAILED"
+set -u
+
+if [ $# -eq 0 ]; then
+  echo "usage: wsnotify [TITLE] MESSAGE" >&2
+  exit 2
+fi
+if [ $# -ge 2 ]; then
+  title=$1
+  shift
+else
+  title=websh
+fi
+body="$*"
+
+# ';' separates fields in OSC 777 and control characters would end the sequence early.
+clean() { printf '%s' "$1" | tr -d '\000-\037\177' | tr ';' ','; }
+printf '\033]777;notify;%s;%s\007' "$(clean "$title")" "$(clean "$body")" > /dev/tty
